@@ -1,6 +1,7 @@
 package com.elbuensabor.restaurantapi.service;
 
 import com.elbuensabor.restaurantapi.dto.response.DashboardResumenResponseDTO;
+import com.elbuensabor.restaurantapi.mapper.DashboardMapper;
 import com.elbuensabor.restaurantapi.model.*;
 import com.elbuensabor.restaurantapi.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +20,9 @@ import java.util.stream.Collectors;
 public class DashboardService {
 
     private final PedidoRepository pedidoRepository;
-    private final PedidoDetalleRepository pedidoDetalleRepository;
     private final PlatoMenuDiaRepository platoMenuDiaRepository;
     private final PresaDiaRepository presaDiaRepository;
+    private final DashboardMapper dashboardMapper;
 
     public DashboardResumenResponseDTO obtenerResumen() {
         LocalDate hoy = LocalDate.now();
@@ -37,7 +38,7 @@ public class DashboardService {
                 .mapToDouble(Pedido::getTotal)
                 .sum();
 
-        // 3. Contar pedidos por estado (ahora es String, no Enum)
+        // 3. Contar pedidos por estado
         Map<String, Long> pedidosPorEstado = pedidosDelDia.stream()
                 .collect(Collectors.groupingBy(Pedido::getEstado, Collectors.counting()));
 
@@ -47,17 +48,13 @@ public class DashboardService {
         // 5. Obtener alertas de stock bajo
         List<DashboardResumenResponseDTO.AlertaStockDTO> alertasStock = obtenerAlertasStockBajo(hoy);
 
-        return DashboardResumenResponseDTO.builder()
-                .fecha(hoy)
-                .ventasTotales(ventasTotales)
-                .totalPedidos(pedidosDelDia.size())
-                .pedidosPendientes(pedidosPorEstado.getOrDefault("PENDIENTE", 0L).intValue())
-                .pedidosEnCocina(pedidosPorEstado.getOrDefault("EN_COCINA", 0L).intValue())
-                .pedidosListos(pedidosPorEstado.getOrDefault("LISTO", 0L).intValue())
-                .pedidosEntregados(pedidosPorEstado.getOrDefault("ENTREGADO", 0L).intValue())
-                .platosMasVendidos(platosMasVendidos)
-                .alertasStockBajo(alertasStock)
-                .build();
+        return dashboardMapper.toResumen(
+                hoy,
+                ventasTotales,
+                pedidosDelDia.size(),
+                pedidosPorEstado,
+                platosMasVendidos,
+                alertasStock);
     }
 
     private List<DashboardResumenResponseDTO.PlatoMasVendidoDTO> obtenerPlatosMasVendidos(List<Pedido> pedidos) {
@@ -82,11 +79,7 @@ public class DashboardService {
                             .mapToDouble(d -> d.getPrecioUnitario() * d.getCantidad())
                             .sum();
 
-                    return DashboardResumenResponseDTO.PlatoMasVendidoDTO.builder()
-                            .nombrePlato(nombrePlato)
-                            .cantidadVendida(cantidadVendida)
-                            .ingresosGenerados(ingresosGenerados)
-                            .build();
+                    return dashboardMapper.toPlatoMasVendido(nombrePlato, cantidadVendida, ingresosGenerados);
                 })
                 .sorted((a, b) -> b.getCantidadVendida().compareTo(a.getCantidadVendida()))
                 .limit(10) // Top 10
@@ -100,21 +93,19 @@ public class DashboardService {
         List<PlatoMenuDia> platosDelDia = platoMenuDiaRepository.findByFecha(hoy);
         platosDelDia.stream()
                 .filter(p -> p.getStock() <= 5 && p.getStock() > 0)
-                .forEach(p -> alertas.add(DashboardResumenResponseDTO.AlertaStockDTO.builder()
-                        .nombreProducto(p.getCatalogoPlatoMenu().getNombre())
-                        .tipo("PLATO")
-                        .stockActual(p.getStock())
-                        .build()));
+                .forEach(p -> alertas.add(dashboardMapper.toAlertaStock(
+                        p.getCatalogoPlatoMenu().getNombre(),
+                        "PLATO",
+                        p.getStock())));
 
         // Alertas de presas
         List<PresaDia> presasDelDia = presaDiaRepository.findByFecha(hoy);
         presasDelDia.stream()
                 .filter(p -> p.getStock() <= 5 && p.getStock() > 0)
-                .forEach(p -> alertas.add(DashboardResumenResponseDTO.AlertaStockDTO.builder()
-                        .nombreProducto(p.getPresa().getNombre())
-                        .tipo("PRESA")
-                        .stockActual(p.getStock())
-                        .build()));
+                .forEach(p -> alertas.add(dashboardMapper.toAlertaStock(
+                        p.getPresa().getNombre(),
+                        "PRESA",
+                        p.getStock())));
 
         return alertas;
     }

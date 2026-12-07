@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 public class DataInitializer implements CommandLineRunner {
 
     private static final String ADMIN_EMAIL = "admin@elbuensabor.com";
-    private static final String ADMIN_PASSWORD = "Admin123*";
+    private static final String ADMIN_PASSWORD = "admin123";
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;

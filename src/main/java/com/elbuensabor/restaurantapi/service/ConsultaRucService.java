@@ -2,6 +2,7 @@ package com.elbuensabor.restaurantapi.service;
 
 import com.elbuensabor.restaurantapi.dto.response.RucResponseDTO;
 import com.elbuensabor.restaurantapi.exception.ResourceNotFoundException;
+import com.elbuensabor.restaurantapi.mapper.RucMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -19,13 +20,16 @@ public class ConsultaRucService {
     private final RestClient restClient;
     private final String url;
     private final String token;
+    private final RucMapper rucMapper;
 
     public ConsultaRucService(
             @Value("${app.decolecta.url}") String url,
-            @Value("${app.decolecta.token}") String token) {
+            @Value("${app.decolecta.token}") String token,
+            RucMapper rucMapper) {
         this.restClient = RestClient.builder().build();
         this.url = url;
         this.token = token;
+        this.rucMapper = rucMapper;
     }
 
     public RucResponseDTO consultarRuc(String ruc) {
@@ -48,12 +52,7 @@ public class ConsultaRucService {
                 throw new ResourceNotFoundException("SUNAT no devolvió información para el RUC " + rucLimpio);
             }
 
-            return RucResponseDTO.builder()
-                    .ruc(asString(response.get("numero_documento"), rucLimpio))
-                    .razonSocial(asString(response.get("razon_social"), ""))
-                    .direccion(asString(response.get("direccion"), ""))
-                    .estado(asString(response.get("estado"), ""))
-                    .build();
+            return rucMapper.toResponseDTO(response, rucLimpio);
 
         } catch (RestClientResponseException ex) {
             int status = ex.getStatusCode().value();
@@ -73,7 +72,4 @@ public class ConsultaRucService {
         }
     }
 
-    private String asString(Object value, String fallback) {
-        return value != null ? String.valueOf(value) : fallback;
-    }
 }

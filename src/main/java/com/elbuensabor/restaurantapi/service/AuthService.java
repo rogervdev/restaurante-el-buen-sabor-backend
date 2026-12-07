@@ -2,6 +2,7 @@ package com.elbuensabor.restaurantapi.service;
 
 import com.elbuensabor.restaurantapi.dto.request.LoginRequestDTO;
 import com.elbuensabor.restaurantapi.dto.response.LoginResponseDTO;
+import com.elbuensabor.restaurantapi.mapper.AuthMapper;
 import com.elbuensabor.restaurantapi.model.Usuario;
 import com.elbuensabor.restaurantapi.repository.UsuarioRepository;
 import com.elbuensabor.restaurantapi.security.JwtService;
@@ -17,6 +18,7 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuthMapper authMapper;
 
     public LoginResponseDTO login(LoginRequestDTO request) {
         Usuario usuario = usuarioRepository.findByEmail(request.getEmail())
@@ -32,11 +34,6 @@ public class AuthService {
 
         String token = jwtService.generateToken(usuario);
 
-        return LoginResponseDTO.builder()
-                .token(token)
-                .nombre(usuario.getNombre())
-                .email(usuario.getEmail())
-                .rol(usuario.getRol() != null ? usuario.getRol().name() : null)
-                .build();
+        return authMapper.toLoginResponseDTO(usuario, token);
     }
 }

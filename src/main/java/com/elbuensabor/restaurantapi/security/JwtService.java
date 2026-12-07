@@ -20,6 +20,26 @@ public class JwtService {
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.expiration-ms}") long expirationMs) {
+
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "app.jwt.secret no está configurado. Defina una clave Base64 de al menos 32 bytes " +
+                            "en application-local.properties o en la variable JWT_SECRET.");
+        }
+
+        byte[] decodedSecret;
+        try {
+            decodedSecret = Decoders.BASE64.decode(secret);
+        } catch (RuntimeException ex) {
+            throw new IllegalStateException("app.jwt.secret no es una cadena Base64 válida.", ex);
+        }
+
+        if (decodedSecret.length < 32) {
+            throw new IllegalStateException(
+                    "app.jwt.secret debe tener al menos 32 bytes (256 bits) tras decodificar Base64. " +
+                            "Longitud actual: " + decodedSecret.length + " bytes.");
+        }
+
         this.secret = secret;
         this.expirationMs = expirationMs;
     }

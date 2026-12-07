@@ -1,0 +1,11 @@
+# Copia este archivo como application-local.properties y completa tus valores.
+# application-local.properties está en .gitignore: no lo subas al repositorio.
+
+spring.datasource.username=root
+spring.datasource.password=
+
+# Clave Base64 de al menos 32 bytes (256 bits) para firmar los JWT.
+JWT_SECRET=
+
+# Token de la API de Decolecta para consultar RUC en SUNAT.
+DECOLECTA_TOKEN=

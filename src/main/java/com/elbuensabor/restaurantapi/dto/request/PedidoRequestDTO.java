@@ -1,7 +1,8 @@
 package com.elbuensabor.restaurantapi.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotEmpty;
 import lombok.*;
 
 import java.util.List;
@@ -38,7 +39,8 @@ public class PedidoRequestDTO {
     @NotBlank(message = "El tipo de venta es obligatorio")
     private String tipoVenta; // MENU, CARTA
 
-    @NotNull(message = "Los detalles del pedido son obligatorios")
+    @Valid
+    @NotEmpty(message = "El pedido debe tener al menos un detalle")
     private List<PedidoDetalleRequestDTO> detalles;
 
     @NotBlank(message = "El método de pago es obligatorio")

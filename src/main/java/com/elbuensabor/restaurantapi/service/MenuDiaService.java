@@ -5,6 +5,7 @@ import com.elbuensabor.restaurantapi.dto.response.MenuDiaConfiguradoResponseDTO;
 import com.elbuensabor.restaurantapi.dto.response.PlatoMenuResponseDTO;
 import com.elbuensabor.restaurantapi.dto.response.PresaResponseDTO;
 import com.elbuensabor.restaurantapi.exception.ResourceNotFoundException;
+import com.elbuensabor.restaurantapi.mapper.MenuDiaMapper;
 import com.elbuensabor.restaurantapi.mapper.MenuMapper;
 import com.elbuensabor.restaurantapi.mapper.PresaMapper;
 import com.elbuensabor.restaurantapi.model.*;
@@ -30,72 +31,68 @@ public class MenuDiaService {
     private final PlatoMenuPresaRepository platoMenuPresaRepository;
     private final MenuMapper menuMapper;
     private final PresaMapper presaMapper;
+    private final MenuDiaMapper menuDiaMapper;
 
     @Transactional
     public MenuDiaConfiguradoResponseDTO configurarMenuDia(ConfigurarMenuDiaRequestDTO request) {
         LocalDate hoy = LocalDate.now();
 
-        // 1. Eliminar configuración anterior del día (si existe)
-        platoMenuDiaRepository.deleteByFecha(hoy);
-        presaDiaRepository.deleteByFecha(hoy);
+        List<ConfigurarMenuDiaRequestDTO.PlatoDiaItemDTO> platosRequest =
+                request.getPlatos() != null ? request.getPlatos() : List.of();
+        List<ConfigurarMenuDiaRequestDTO.PresaDiaItemDTO> presasRequest =
+                request.getPresas() != null ? request.getPresas() : List.of();
 
-        // 2. Guardar nuevos platos del día
+        // 1. Calcular el stock de presas una sola vez (evita O(n²))
+        Map<Long, Integer> stockPresas = presasRequest.stream()
+                .collect(Collectors.toMap(
+                        ConfigurarMenuDiaRequestDTO.PresaDiaItemDTO::getPresaId,
+                        item -> item.getStock() != null ? item.getStock() : 0,
+                        (existente, nuevo) -> nuevo
+                ));
+
+        // 2. Upsert de platos del día: actualizar el registro existente o insertar uno nuevo
         List<PlatoMenuResponseDTO> platosDTO = new ArrayList<>();
-        for (ConfigurarMenuDiaRequestDTO.PlatoDiaItemDTO item : request.getPlatos()) {
+        for (ConfigurarMenuDiaRequestDTO.PlatoDiaItemDTO item : platosRequest) {
             CatalogoPlatoMenu plato = catalogoPlatoMenuRepository.findById(item.getCatalogoPlatoMenuId())
                     .orElseThrow(() -> new ResourceNotFoundException("Plato no encontrado con ID: " + item.getCatalogoPlatoMenuId()));
 
-            PlatoMenuDia platoDia = PlatoMenuDia.builder()
-                    .catalogoPlatoMenu(plato)
-                    .fecha(hoy)
-                    .stock(item.getStock())
-                    .disponible(item.getStock() != null && item.getStock() > 0)
-                    .build();
-            platoMenuDiaRepository.save(platoDia);
+            PlatoMenuDia platoDia = platoMenuDiaRepository.buscarPorPlatoYFecha(plato.getId(), hoy)
+                    .orElseGet(() -> menuDiaMapper.toEntity(item, plato, hoy));
+
+            int stock = item.getStock() != null ? item.getStock() : 0;
+            platoDia.setStock(stock);
+            platoDia.setDisponible(stock > 0);
+            platoDia = platoMenuDiaRepository.save(platoDia);
 
             // Obtener presas asociadas a este plato
             List<PlatoMenuPresa> presasAsociadas = platoMenuPresaRepository.findByCatalogoPlatoMenuId(plato.getId());
 
-            // Obtener stock de presas del día
-            Map<Long, Integer> stockPresas = request.getPresas().stream()
-                    .collect(Collectors.toMap(
-                            ConfigurarMenuDiaRequestDTO.PresaDiaItemDTO::getPresaId,
-                            ConfigurarMenuDiaRequestDTO.PresaDiaItemDTO::getStock
-                    ));
-
             platosDTO.add(menuMapper.toDTO(platoDia, presasAsociadas, stockPresas));
         }
 
-        // 3. Guardar stock de presas del día
+        // 3. Upsert del stock de presas del día
         List<PresaResponseDTO> presasDTO = new ArrayList<>();
-        for (ConfigurarMenuDiaRequestDTO.PresaDiaItemDTO item : request.getPresas()) {
+        for (ConfigurarMenuDiaRequestDTO.PresaDiaItemDTO item : presasRequest) {
             Presa presa = presaRepository.findById(item.getPresaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Presa no encontrada con ID: " + item.getPresaId()));
 
-            PresaDia presaDia = PresaDia.builder()
-                    .presa(presa)
-                    .fecha(hoy)
-                    .stock(item.getStock())
-                    .build();
-            presaDiaRepository.save(presaDia);
+            PresaDia presaDia = presaDiaRepository.buscarPorPresaYFecha(presa.getId(), hoy)
+                    .orElseGet(() -> menuDiaMapper.toEntity(item, presa, hoy));
 
-            presasDTO.add(presaMapper.toResponseDTO(presa, item.getStock()));
+            presaDia.setStock(item.getStock() != null ? item.getStock() : 0);
+            presaDia = presaDiaRepository.save(presaDia);
+
+            presasDTO.add(presaMapper.toResponseDTO(presaDia));
         }
 
         // 4. Retornar respuesta
-        return MenuDiaConfiguradoResponseDTO.builder()
-                .fecha(hoy)
-                .totalPlatos(platosDTO.size())
-                .totalPresas(presasDTO.size())
-                .platos(platosDTO)
-                .presas(presasDTO)
-                .build();
+        return menuDiaMapper.toConfiguradoResponseDTO(hoy, platosDTO, presasDTO);
     }
 
     public MenuDiaConfiguradoResponseDTO obtenerMenuDiaConfigurado() {
         LocalDate hoy = LocalDate.now();
 
-        //OPTIMIZACIÓN: Usar buscarConRelaciones para evitar N+1
+        // OPTIMIZACIÓN: Usar buscarConRelaciones para evitar N+1
         List<PlatoMenuDia> platosDelDia = platoMenuDiaRepository.buscarConRelaciones(hoy);
         List<PresaDia> presasDelDia = presaDiaRepository.findByFecha(hoy);
 
@@ -114,12 +111,6 @@ public class MenuDiaService {
                 .map(presaMapper::toResponseDTO)
                 .collect(Collectors.toList());
 
-        return MenuDiaConfiguradoResponseDTO.builder()
-                .fecha(hoy)
-                .totalPlatos(platosDTO.size())
-                .totalPresas(presasDTO.size())
-                .platos(platosDTO)
-                .presas(presasDTO)
-                .build();
+        return menuDiaMapper.toConfiguradoResponseDTO(hoy, platosDTO, presasDTO);
     }
 }

@@ -51,18 +51,7 @@ public class MenuService {
                 })
                 .collect(Collectors.toList());
 
-        // 5. Separar por tipo
-        List<PlatoMenuResponseDTO> entradas = platosDTO.stream().filter(p -> "ENTRADA".equals(p.getTipoMenu())).collect(Collectors.toList());
-        List<PlatoMenuResponseDTO> segundos = platosDTO.stream().filter(p -> "SEGUNDO".equals(p.getTipoMenu())).collect(Collectors.toList());
-        List<PlatoMenuResponseDTO> bebidas = platosDTO.stream().filter(p -> "BEBIDA".equals(p.getTipoMenu())).collect(Collectors.toList());
-
-        // 6. Construir el DTO final
-        return MenuDiaResponseDTO.builder()
-                .fecha(hoy)
-                .precioMenu(config.getPrecioMenu())
-                .entradas(entradas)
-                .segundos(segundos)
-                .bebidas(bebidas)
-                .build();
+        // 5. Construir el DTO final (el mapper separa por tipo)
+        return menuMapper.toMenuDiaResponseDTO(hoy, config.getPrecioMenu(), platosDTO);
     }
 }

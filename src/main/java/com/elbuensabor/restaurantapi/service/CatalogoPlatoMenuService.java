@@ -92,11 +92,7 @@ public class CatalogoPlatoMenuService {
             Presa presa = presaRepository.findById(presaId)
                     .orElseThrow(() -> new ResourceNotFoundException("Presa no encontrada con ID: " + presaId));
 
-            PlatoMenuPresa asociacion = PlatoMenuPresa.builder()
-                    .catalogoPlatoMenu(plato)
-                    .presa(presa)
-                    .presaPorDefecto(i == 0) // La primera es la presa por defecto
-                    .build();
+            PlatoMenuPresa asociacion = catalogoPlatoMenuMapper.toEntity(plato, presa, i == 0);
             platoMenuPresaRepository.save(asociacion);
         }
     }

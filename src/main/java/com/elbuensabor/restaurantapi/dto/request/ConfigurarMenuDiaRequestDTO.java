@@ -1,5 +1,6 @@
 package com.elbuensabor.restaurantapi.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -15,9 +16,11 @@ import java.util.List;
 @AllArgsConstructor
 public class ConfigurarMenuDiaRequestDTO {
 
+    @Valid
     @NotNull(message = "La lista de platos es obligatoria")
     private List<PlatoDiaItemDTO> platos;
 
+    @Valid
     @NotNull(message = "La lista de presas es obligatoria")
     private List<PresaDiaItemDTO> presas;
 

@@ -5,6 +5,7 @@ import com.elbuensabor.restaurantapi.dto.response.CatalogoPlatoMenuResponseDTO;
 import com.elbuensabor.restaurantapi.dto.response.PresaResponseDTO;
 import com.elbuensabor.restaurantapi.model.CatalogoPlatoMenu;
 import com.elbuensabor.restaurantapi.model.PlatoMenuPresa;
+import com.elbuensabor.restaurantapi.model.Presa;
 import com.elbuensabor.restaurantapi.repository.PlatoMenuPresaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -74,6 +75,17 @@ public class CatalogoPlatoMenuMapper {
                 .permiteCambioPresa(plato.getPermiteCambioPresa())
                 .activo(plato.getActivo())
                 .presasAsociadas(Boolean.TRUE.equals(plato.getPermiteCambioPresa()) ? presasDTO : null)
+                .build();
+    }
+
+    public PlatoMenuPresa toEntity(CatalogoPlatoMenu plato, Presa presa, boolean porDefecto) {
+        if (plato == null || presa == null) {
+            return null;
+        }
+        return PlatoMenuPresa.builder()
+                .catalogoPlatoMenu(plato)
+                .presa(presa)
+                .presaPorDefecto(porDefecto)
                 .build();
     }
 

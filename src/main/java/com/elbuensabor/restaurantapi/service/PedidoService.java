@@ -38,6 +38,10 @@ public class PedidoService {
     @Transactional
     public PedidoResponseDTO crearPedido(PedidoRequestDTO request) {
         // ✅ 3. Log de entrada: Muestra el HILO, tipo de venta y cuántos detalles llegan
+        if (request.getDetalles() == null || request.getDetalles().isEmpty()) {
+            throw new IllegalArgumentException("El pedido debe tener al menos un detalle");
+        }
+
         log.info("🚀 [HILO: {}] INICIO crearPedido - Tipo: {}, Venta: {}, Detalles: {}",
                 Thread.currentThread().getName(), request.getTipo(), request.getTipoVenta(), request.getDetalles().size());
 
@@ -149,6 +153,10 @@ public class PedidoService {
 
             // 4. Procesar cada detalle del pedido
             for (PedidoDetalleRequestDTO detalleReq : request.getDetalles()) {
+                if (detalleReq.getCantidad() == null || detalleReq.getCantidad() < 1) {
+                    throw new IllegalArgumentException("La cantidad de cada detalle debe ser mayor o igual a 1");
+                }
+
                 log.debug("⚙️ [HILO: {}] Procesando detalle: PlatoId={}, CartaId={}, Cantidad={}",
                         Thread.currentThread().getName(), detalleReq.getPlatoId(), detalleReq.getCatalogoPlatoCartaId(), detalleReq.getCantidad());
 
@@ -282,8 +290,14 @@ public class PedidoService {
                 costoDescartable = cantidadSegundos * costoDescartableUnit;
             }
 
-            // 6. Calcular costo de delivery (fijo, si requiere)
-            double costoDelivery = pedido.getRequiereDelivery() ? costoDeliveryUnit : 0.0;
+            // 6. Calcular costo de delivery (solo para pedidos PARA LLEVAR)
+            double costoDelivery = 0.0;
+            if ("LLEVAR".equals(pedido.getTipo()) && Boolean.TRUE.equals(pedido.getRequiereDelivery())) {
+                costoDelivery = costoDeliveryUnit;
+            } else {
+                // Un pedido en mesa no puede requerir delivery
+                pedido.setRequiereDelivery(false);
+            }
 
             // 7. Calcular total
             double totalCalculado = subtotalPlatos + costoDescartable + costoDelivery;
@@ -342,9 +356,14 @@ public class PedidoService {
         Pedido pedido = pedidoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado con ID: " + id));
 
-        String estadoUpper = nuevoEstado.toUpperCase();
-        if (!List.of("PENDIENTE", "EN_COCINA", "LISTO", "ENTREGADO", "ANULADO").contains(estadoUpper)) {
-            throw new IllegalArgumentException("Estado no válido. Use: PENDIENTE, EN_COCINA, LISTO, ENTREGADO, ANULADO");
+        String estadoUpper = nuevoEstado != null ? nuevoEstado.toUpperCase() : "";
+        if ("ANULADO".equals(estadoUpper)) {
+            throw new IllegalArgumentException(
+                    "Para anular un pedido use el endpoint PATCH /api/pedidos/" + id + "/anular");
+        }
+        if (!List.of("PENDIENTE", "EN_COCINA", "LISTO", "ENTREGADO").contains(estadoUpper)) {
+            throw new IllegalArgumentException(
+                    "Estado no válido. Use: PENDIENTE, EN_COCINA, LISTO, ENTREGADO. Para anular use /anular");
         }
 
         pedido.setEstado(estadoUpper);
@@ -365,33 +384,35 @@ public class PedidoService {
             throw new IllegalStateException("No se puede anular un pedido que ya fue entregado.");
         }
 
-        // ✅ Devolver stock de TODOS los componentes
-        LocalDate hoy = LocalDate.now();
+        // ✅ Devolver stock de TODOS los componentes contra la fecha real del pedido
+        LocalDate fechaPedido = pedido.getFechaHora() != null
+                ? pedido.getFechaHora().toLocalDate()
+                : LocalDate.now();
         for (var detalle : pedido.getDetalles()) {
             if ("MENU".equals(pedido.getTipoVenta())) {
 
                 // 1. Devolver stock del SEGUNDO
                 Optional<PlatoMenuDia> optSegundoDia = platoMenuDiaRepository.buscarPorPlatoYFecha(
-                        detalle.getCatalogoPlatoMenu().getId(), hoy);
+                        detalle.getCatalogoPlatoMenu().getId(), fechaPedido);
                 optSegundoDia.ifPresent(segundoDia -> {
                     segundoDia.setStock(segundoDia.getStock() + detalle.getCantidad());
                     platoMenuDiaRepository.save(segundoDia);
                 });
 
-                // 2. ✅ NUEVO: Devolver stock de la ENTRADA (si existe)
+                // 2. Devolver stock de la ENTRADA (si existe)
                 if (detalle.getEntrada() != null) {
                     Optional<PlatoMenuDia> optEntradaDia = platoMenuDiaRepository.buscarPorPlatoYFecha(
-                            detalle.getEntrada().getId(), hoy);
+                            detalle.getEntrada().getId(), fechaPedido);
                     optEntradaDia.ifPresent(entradaDia -> {
                         entradaDia.setStock(entradaDia.getStock() + detalle.getCantidad());
                         platoMenuDiaRepository.save(entradaDia);
                     });
                 }
 
-                // 3. ✅ NUEVO: Devolver stock de la BEBIDA (si existe)
+                // 3. Devolver stock de la BEBIDA (si existe)
                 if (detalle.getBebida() != null) {
                     Optional<PlatoMenuDia> optBebidaDia = platoMenuDiaRepository.buscarPorPlatoYFecha(
-                            detalle.getBebida().getId(), hoy);
+                            detalle.getBebida().getId(), fechaPedido);
                     optBebidaDia.ifPresent(bebidaDia -> {
                         bebidaDia.setStock(bebidaDia.getStock() + detalle.getCantidad());
                         platoMenuDiaRepository.save(bebidaDia);
@@ -401,7 +422,7 @@ public class PedidoService {
                 // 4. Devolver stock de la PRESA (si hubo cambio)
                 if (detalle.getPresa() != null) {
                     Optional<PresaDia> optPresaDia = presaDiaRepository.buscarPorPresaYFecha(
-                            detalle.getPresa().getId(), hoy);
+                            detalle.getPresa().getId(), fechaPedido);
                     optPresaDia.ifPresent(presaDia -> {
                         presaDia.setStock(presaDia.getStock() + detalle.getCantidad());
                         presaDiaRepository.save(presaDia);
@@ -417,10 +438,10 @@ public class PedidoService {
                     platoCartaRepository.save(platoCarta);
                 }
 
-                // ✅ 2. NUEVO: Devolver stock de la BEBIDA (si existe en el detalle)
+                // 2. Devolver stock de la BEBIDA (si existe en el detalle)
                 if (detalle.getBebida() != null) {
                     Optional<PlatoMenuDia> optBebidaDia = platoMenuDiaRepository.buscarPorPlatoYFecha(
-                            detalle.getBebida().getId(), hoy);
+                            detalle.getBebida().getId(), fechaPedido);
                     optBebidaDia.ifPresent(bebidaDia -> {
                         bebidaDia.setStock(bebidaDia.getStock() + detalle.getCantidad());
                         platoMenuDiaRepository.save(bebidaDia);
