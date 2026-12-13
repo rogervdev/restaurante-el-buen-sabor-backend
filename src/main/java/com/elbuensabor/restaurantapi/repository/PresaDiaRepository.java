@@ -17,6 +17,8 @@ public interface PresaDiaRepository extends JpaRepository<PresaDia, Long> {
 
     List<PresaDia> findByFecha(LocalDate fecha);
 
+    boolean existsByPresaId(Long presaId);
+
     //@Query con JPQL explícito
     @Query("SELECT pd FROM PresaDia pd WHERE pd.presa.id = :presaId AND pd.fecha = :fecha")
     Optional<PresaDia> buscarPorPresaYFecha(@Param("presaId") Long presaId, @Param("fecha") LocalDate fecha);

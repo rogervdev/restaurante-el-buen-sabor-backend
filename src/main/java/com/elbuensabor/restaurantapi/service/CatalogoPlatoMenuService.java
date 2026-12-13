@@ -8,9 +8,12 @@ import com.elbuensabor.restaurantapi.model.CatalogoPlatoMenu;
 import com.elbuensabor.restaurantapi.model.PlatoMenuPresa;
 import com.elbuensabor.restaurantapi.model.Presa;
 import com.elbuensabor.restaurantapi.repository.CatalogoPlatoMenuRepository;
+import com.elbuensabor.restaurantapi.repository.PedidoDetalleRepository;
+import com.elbuensabor.restaurantapi.repository.PlatoMenuDiaRepository;
 import com.elbuensabor.restaurantapi.repository.PlatoMenuPresaRepository;
 import com.elbuensabor.restaurantapi.repository.PresaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +25,8 @@ public class CatalogoPlatoMenuService {
 
     private final CatalogoPlatoMenuRepository catalogoPlatoMenuRepository;
     private final PlatoMenuPresaRepository platoMenuPresaRepository;
+    private final PlatoMenuDiaRepository platoMenuDiaRepository;
+    private final PedidoDetalleRepository pedidoDetalleRepository;
     private final PresaRepository presaRepository;
     private final CatalogoPlatoMenuMapper catalogoPlatoMenuMapper;
 
@@ -83,7 +88,24 @@ public class CatalogoPlatoMenuService {
         if (!catalogoPlatoMenuRepository.existsById(id)) {
             throw new ResourceNotFoundException("Plato del menú no encontrado con ID: " + id);
         }
-        catalogoPlatoMenuRepository.deleteById(id);
+
+        boolean tieneReferencias = pedidoDetalleRepository.countByCatalogoPlatoMenuId(id) > 0
+                || platoMenuDiaRepository.existsByCatalogoPlatoMenuId(id);
+
+        if (tieneReferencias) {
+            throw new IllegalStateException(
+                    "No se puede eliminar el plato del menú porque tiene pedidos o menús del día asociados. Puedes deshabilitarlo en su lugar.");
+        }
+
+        try {
+            // Eliminar las asociaciones presa-plato antes de borrar el plato
+            platoMenuPresaRepository.deleteByCatalogoPlatoMenuId(id);
+            catalogoPlatoMenuRepository.deleteById(id);
+            catalogoPlatoMenuRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new IllegalStateException(
+                    "No se puede eliminar el plato del menú porque tiene pedidos o menús del día asociados. Puedes deshabilitarlo en su lugar.");
+        }
     }
 
     private void asociarPresas(CatalogoPlatoMenu plato, List<Long> presaIds) {

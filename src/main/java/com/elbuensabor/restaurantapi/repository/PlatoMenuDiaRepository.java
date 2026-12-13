@@ -17,6 +17,8 @@ public interface PlatoMenuDiaRepository extends JpaRepository<PlatoMenuDia, Long
 
     List<PlatoMenuDia> findByFecha(LocalDate fecha);
 
+    boolean existsByCatalogoPlatoMenuId(Long catalogoPlatoMenuId);
+
     // @Query con JPQL explícito
     @Query("SELECT pmd FROM PlatoMenuDia pmd WHERE pmd.catalogoPlatoMenu.id = :catalogoPlatoMenuId AND pmd.fecha = :fecha")
     Optional<PlatoMenuDia> buscarPorPlatoYFecha(@Param("catalogoPlatoMenuId") Long catalogoPlatoMenuId, @Param("fecha") LocalDate fecha);

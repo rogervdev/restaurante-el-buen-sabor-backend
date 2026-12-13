@@ -6,8 +6,11 @@ import com.elbuensabor.restaurantapi.exception.ResourceNotFoundException;
 import com.elbuensabor.restaurantapi.mapper.CatalogoPlatoCartaMapper;
 import com.elbuensabor.restaurantapi.model.CatalogoPlatoCarta;
 import com.elbuensabor.restaurantapi.repository.CatalogoPlatoCartaRepository;
+import com.elbuensabor.restaurantapi.repository.PedidoDetalleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -16,6 +19,7 @@ import java.util.List;
 public class CatalogoPlatoCartaService {
 
     private final CatalogoPlatoCartaRepository catalogoPlatoCartaRepository;
+    private final PedidoDetalleRepository pedidoDetalleRepository;
     private final CatalogoPlatoCartaMapper catalogoPlatoCartaMapper;
 
     public List<CatalogoPlatoCartaResponseDTO> listarTodos() {
@@ -44,10 +48,21 @@ public class CatalogoPlatoCartaService {
         return catalogoPlatoCartaMapper.toResponseDTO(platoActualizado);
     }
 
+    @Transactional
     public void eliminar(Long id) {
         if (!catalogoPlatoCartaRepository.existsById(id)) {
             throw new ResourceNotFoundException("Plato a la carta no encontrado con ID: " + id);
         }
-        catalogoPlatoCartaRepository.deleteById(id);
+
+        if (pedidoDetalleRepository.existsByCatalogoPlatoCartaId(id)) {
+            throw new IllegalStateException("No se puede eliminar el plato porque tiene pedidos asociados.");
+        }
+
+        try {
+            catalogoPlatoCartaRepository.deleteById(id);
+            catalogoPlatoCartaRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            throw new IllegalStateException("No se puede eliminar el plato porque tiene pedidos asociados.");
+        }
     }
 }

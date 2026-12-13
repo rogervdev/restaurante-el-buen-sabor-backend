@@ -49,4 +49,10 @@ public class PresaController {
     public ResponseEntity<PresaResponseDTO> activar(@PathVariable Long id) {
         return ResponseEntity.ok(presaService.activar(id));
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        presaService.eliminar(id);
+        return ResponseEntity.noContent().build();
+    }
 }

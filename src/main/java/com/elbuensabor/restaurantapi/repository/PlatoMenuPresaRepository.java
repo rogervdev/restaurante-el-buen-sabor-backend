@@ -14,6 +14,8 @@ import java.util.List;
 public interface PlatoMenuPresaRepository extends JpaRepository<PlatoMenuPresa, Long> {
     List<PlatoMenuPresa> findByCatalogoPlatoMenuId(Long catalogoPlatoMenuId);
 
+    boolean existsByPresaId(Long presaId);
+
 
     //@Modifying y @Query para DELETE explícito
     @Modifying
