@@ -7,7 +7,6 @@ Backend REST para la gestión de pedidos, menú del día, catálogos, clientes, 
 - **Java 17** y **Spring Boot**
 - **Spring Data JPA** + **MySQL 8**
 - **Spring Security** + **JWT** (roles `ADMIN` y `CAJERA`)
-- **Spring Web Services** (SOAP en `/ws`)
 - **Maven Wrapper** incluido (`mvnw` / `mvnw.cmd`)
 
 ## Requisitos previos

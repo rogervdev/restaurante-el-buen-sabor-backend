@@ -468,7 +468,7 @@ public class PedidoService {
 
     /**
      * Asocia el pedido al usuario autenticado (si existe) sin afectar
-     * pedidos históricos ni el flujo SOAP.
+     * pedidos históricos.
      */
     private void asignarUsuarioActual(Pedido pedido) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
